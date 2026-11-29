@@ -3,42 +3,42 @@
     "BTC-USD": {
       "buying": "blocked",
       "candidate": {
-        "accuracy": 0.5352112676056338,
-        "backtest_mean_net": -0.015993656840632666,
-        "backtest_trades": 14,
-        "decision_threshold": 0.003259169403463602,
+        "accuracy": 0.5577464788732395,
+        "backtest_mean_net": -0.006043297880553266,
+        "backtest_trades": 13,
+        "decision_threshold": 0.003043185453861952,
         "entry_bar": 0.006,
         "gate_path": "FAIL",
-        "majority_baseline": 0.5943661971830986,
+        "majority_baseline": 0.6,
         "prediction_quantiles": {
-          "p50": 0.0017556162783876061,
-          "p75": 0.004180801101028919,
-          "p90": 0.008429451100528241,
-          "p95": 0.012443726696074015,
-          "p99": 0.018674476034939262
+          "p50": 0.0022528781555593014,
+          "p75": 0.004365263506770134,
+          "p90": 0.008566853962838652,
+          "p95": 0.013981030974537135,
+          "p99": 0.019794563166797157
         },
-        "roc_auc": 0.531891785150079,
+        "roc_auc": 0.520928387224757,
         "wf_folds": 4,
-        "wf_mean_auc": 0.4965099665658175,
-        "wf_positive_folds": 2
+        "wf_mean_auc": 0.4950170883183014,
+        "wf_positive_folds": 3
       },
-      "checked_at": "2026-11-22T06:31:45+00:00",
+      "checked_at": "2026-11-29T07:08:00+00:00",
       "deployed_candidate": false,
       "evidence_pass": false,
       "forward": {
-        "mean_net": null,
-        "rows": 26,
+        "mean_net": -0.026182122324013287,
+        "rows": 33,
         "since": "2026-10-25",
-        "trades": 0,
-        "win_rate": null
+        "trades": 1,
+        "win_rate": 0.0
       },
       "incumbent": {
         "backtest": {
-          "mean_net": 0.07165804829129693,
+          "mean_net": 0.05502815239147615,
           "passes": false,
-          "total_net": 0.3582902414564847,
-          "trades": 5,
-          "win_rate": 0.6
+          "total_net": 0.33016891434885687,
+          "trades": 6,
+          "win_rate": 0.5
         },
         "entry_bar": 0.006,
         "model_type": "3-Day Regressor",
@@ -47,58 +47,58 @@
       },
       "live_model": "3-Day Regressor (existing)",
       "pass_streak": 0,
-      "reason": "no model passed: candidate rejected and existing 3-Day Regressor is not proven by the net-of-cost back-test (5 trades, mean net +7.17% per trade; fewer than the 10 needed to trust it)",
+      "reason": "no model passed: candidate rejected and existing 3-Day Regressor is not proven by the net-of-cost back-test (6 trades, mean net +5.50% per trade; fewer than the 10 needed to trust it)",
       "tracking_since": "2026-10-25"
     },
     "ETH-USD": {
       "buying": "blocked",
       "candidate": {
-        "accuracy": 0.48169014084507045,
-        "backtest_mean_net": -0.047498491537073396,
-        "backtest_trades": 19,
-        "decision_threshold": 0.0019564314279705286,
+        "accuracy": 0.49014084507042255,
+        "backtest_mean_net": -0.03035143045209868,
+        "backtest_trades": 22,
+        "decision_threshold": 0.0025096675381064415,
         "entry_bar": 0.006,
         "gate_path": "FAIL",
-        "majority_baseline": 0.5915492957746479,
+        "majority_baseline": 0.5971830985915493,
         "prediction_quantiles": {
-          "p50": 0.0023925884161144495,
-          "p75": 0.006193232256919146,
-          "p90": 0.009789436310529708,
-          "p95": 0.0120268146507442,
-          "p99": 0.017802156098186944
+          "p50": 0.0023151731584221125,
+          "p75": 0.006358833983540535,
+          "p90": 0.0106163276359439,
+          "p95": 0.014144546724855902,
+          "p99": 0.01984484527260059
         },
-        "roc_auc": 0.46313628899835796,
+        "roc_auc": 0.47745414962396093,
         "wf_folds": 4,
-        "wf_mean_auc": 0.48132492782048764,
+        "wf_mean_auc": 0.4733403259485911,
         "wf_positive_folds": 1
       },
-      "checked_at": "2026-11-22T06:31:46+00:00",
+      "checked_at": "2026-11-29T07:08:01+00:00",
       "classifier_challenger": {
-        "backtest_mean_net": -0.028328835718621683,
-        "backtest_trades": 24,
+        "backtest_mean_net": -0.028368960118604323,
+        "backtest_trades": 23,
         "evaluated": true,
         "passed": false,
-        "roc_auc": 0.46298850574712647,
+        "roc_auc": 0.4672120332497691,
         "wf_folds": 4,
-        "wf_mean_auc": 0.4749776359872756,
+        "wf_mean_auc": 0.4631494088301127,
         "wf_positive_folds": 0
       },
       "deployed_candidate": false,
       "evidence_pass": false,
       "forward": {
-        "mean_net": -0.23009151646859682,
-        "rows": 26,
+        "mean_net": -0.105992141633594,
+        "rows": 33,
         "since": "2026-10-25",
-        "trades": 1,
-        "win_rate": 0.0
+        "trades": 2,
+        "win_rate": 0.5
       },
       "incumbent": {
         "backtest": {
-          "mean_net": -0.0686210798096083,
+          "mean_net": -0.051275417207404875,
           "passes": false,
-          "total_net": -0.2744843192384332,
-          "trades": 4,
-          "win_rate": 0.5
+          "total_net": -0.25637708603702436,
+          "trades": 5,
+          "win_rate": 0.6
         },
         "entry_bar": 0.6,
         "model_type": "Legacy Classifier",
@@ -107,56 +107,56 @@
       },
       "live_model": "Legacy Classifier (existing)",
       "pass_streak": 0,
-      "reason": "no model passed: candidate rejected and existing Legacy Classifier is not proven by the net-of-cost back-test (4 trades, mean net -6.86% per trade; fewer than the 10 needed to trust it)",
+      "reason": "no model passed: candidate rejected and existing Legacy Classifier is not proven by the net-of-cost back-test (5 trades, mean net -5.13% per trade; fewer than the 10 needed to trust it)",
       "tracking_since": "2026-10-25"
     },
     "SPY": {
-      "buying": "allowed",
+      "buying": "blocked",
       "candidate": {
-        "accuracy": 0.6058091286307054,
+        "accuracy": 0.5767634854771784,
         "backtest_mean_net": null,
         "backtest_trades": 0,
-        "decision_threshold": 0.0015937811695039272,
+        "decision_threshold": 0.001540599507279694,
         "entry_bar": 0.006,
         "gate_path": "FAIL",
-        "majority_baseline": 0.6058091286307055,
+        "majority_baseline": 0.6016597510373445,
         "prediction_quantiles": {
-          "p50": 0.0012988984817638993,
-          "p75": 0.0014189850771799684,
-          "p90": 0.0014189850771799684,
-          "p95": 0.0015481574228033423,
-          "p99": 0.00304246782325207
+          "p50": 0.0013728850753977895,
+          "p75": 0.0015858954284340143,
+          "p90": 0.0015858954284340143,
+          "p95": 0.0015858954284340143,
+          "p99": 0.004062979668378829
         },
-        "roc_auc": 0.4838139870223504,
+        "roc_auc": 0.5108117816091954,
         "wf_folds": 4,
-        "wf_mean_auc": 0.5197714975634601,
-        "wf_positive_folds": 2
-      },
-      "checked_at": "2026-11-22T06:31:45+00:00",
-      "classifier_challenger": {
-        "backtest_mean_net": 0.0010303266861354829,
-        "backtest_trades": 9,
-        "evaluated": true,
-        "passed": false,
-        "roc_auc": 0.47963229992790196,
-        "wf_folds": 4,
-        "wf_mean_auc": 0.5471223514994793,
+        "wf_mean_auc": 0.5212185998940375,
         "wf_positive_folds": 3
       },
+      "checked_at": "2026-11-29T07:08:00+00:00",
+      "classifier_challenger": {
+        "backtest_mean_net": 0.0016500429934215078,
+        "backtest_trades": 10,
+        "evaluated": true,
+        "passed": false,
+        "roc_auc": 0.4501077586206897,
+        "wf_folds": 4,
+        "wf_mean_auc": 0.5170029190742832,
+        "wf_positive_folds": 2
+      },
       "deployed_candidate": false,
-      "evidence_pass": true,
+      "evidence_pass": false,
       "forward": {
-        "mean_net": -0.0926282955277275,
-        "rows": 20,
+        "mean_net": -0.03845755161535491,
+        "rows": 24,
         "since": "2026-10-25",
-        "trades": 1,
-        "win_rate": 0.0
+        "trades": 2,
+        "win_rate": 0.5
       },
       "incumbent": {
         "backtest": {
-          "mean_net": 0.0007260054976678717,
-          "passes": true,
-          "total_net": 0.01742413194402892,
+          "mean_net": -0.0016117502691132084,
+          "passes": false,
+          "total_net": -0.038682006458717,
           "trades": 24,
           "win_rate": 0.625
         },
@@ -165,11 +165,11 @@
         "rows": 241,
         "threshold": 0.55
       },
-      "live_model": "Legacy Classifier (existing, unverified)",
-      "pass_streak": 6,
-      "reason": "candidate rejected; existing Legacy Classifier is profitable on the holdout (24 trades, mean net +0.07% per trade) but may have trained on that data",
+      "live_model": "Legacy Classifier (existing)",
+      "pass_streak": 0,
+      "reason": "no model passed: candidate rejected and existing Legacy Classifier is not proven by the net-of-cost back-test (24 trades, mean net -0.16% per trade)",
       "tracking_since": "2026-10-25"
     }
   },
-  "updated_at": "2026-11-22T06:31:46+00:00"
+  "updated_at": "2026-11-29T07:08:01+00:00"
 }
