@@ -16,6 +16,7 @@ from .broker import (
     us_market_open,
 )
 from .safeguards import BUY_ASSETS_ENV, buy_enabled
+from .trend import trend_blocked
 
 logger = logging.getLogger("multi_asset_trading_bot")
 
@@ -154,6 +155,14 @@ def entry_allowed(
     halt_reason: str | None,
 ) -> bool:
     """Run every gate a BUY signal must pass, in order, stopping at the first failure."""
-    return _switches_allow_entry(asset, trading_client, halt_reason) and _order_checks_pass(
-        asset, trading_client, model, result
-    )
+    if not (
+        _switches_allow_entry(asset, trading_client, halt_reason)
+        and _order_checks_pass(asset, trading_client, model, result)
+    ):
+        return False
+    # Last, because it is the only gate that fetches prices. Off unless TREND_FILTER_DAYS is set.
+    blocked, reason = trend_blocked(asset)
+    if blocked:
+        logger.info("Skipping buy: trend filter ticker=%s reason=%s", asset["ticker"], reason)
+        return False
+    return True

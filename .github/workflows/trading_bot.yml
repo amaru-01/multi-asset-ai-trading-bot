@@ -77,6 +77,9 @@ jobs:
           # Which assets may open NEW positions, e.g. "BTC-USD" or "BTC-USD,ETH-USD".
           # Empty (variable not set) uses the buying_enabled flags in config.py.
           BUY_ASSETS: ${{ vars.BUY_ASSETS }}
+          # Optional: no new crypto buys while price is below this many days' average (e.g. 50).
+          # Empty (variable not set) leaves the filter off.
+          TREND_FILTER_DAYS: ${{ vars.TREND_FILTER_DAYS }}
         run: python run_execution.py
 
       - name: Send Email Notification
