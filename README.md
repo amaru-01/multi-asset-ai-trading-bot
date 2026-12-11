@@ -22,7 +22,7 @@ A Python research and paper-trading system for SPY, Bitcoin, and Ethereum. It en
 
 ## Where the Project Stands
 
-**In one sentence:** the engineering is finished and tested, but the backtests do not show a dependable edge, so the bot stays on paper trading while it collects real evidence.
+**In one sentence:** the engineering is finished and tested, but the backtests do not show a dependable edge, so the bot stays on paper trading, and its model gates currently block new buys in all three assets.
 
 ### What has been built
 
@@ -62,15 +62,31 @@ Beating buy-and-hold is not the right test for a strategy that sits in cash most
 - **BTC-USD:** mixed, and weaker than a first look suggests. The strategy had less risk than holding (a smaller drawdown), but it beat the matched benchmark in only 4 of 8 years. One year, 2019 (+89 points), carries most of the headline edge and is the only year that beats random timing. From 2023 onward the edge is small (+18 points, p = 0.09) and the last two years are slightly negative. BTC is the only asset allowed to buy, and only on paper.
 - **Costs matter:** doubling slippage from 5 to 10 bps cuts the BTC result from +585% to +486%, and 20 bps cuts it to +328%.
 
-**Decision:** keep BTC on paper for two to three months. That live record, not the backtest, is the evidence that decides whether real money is ever worth considering.
-
 To regenerate the charts after rerunning the research scripts, install matplotlib (`pip install matplotlib`, used only for charts) and run `python -m research.charts`.
+
+### Paper trial status (December 11, 2026)
+
+- The paper account holds no positions. Its equity is $96,226.70, down 3.8% from $100,000, and the last order was on October 14.
+- Most of the loss came from three ETH buys of about $25,000 each, placed on October 7 and 8.
+- Buying is blocked for SPY, BTC-USD and ETH-USD in `Model/model_status.json` because no model passed the gates. The earlier plan to judge BTC on two to three months of paper trades is therefore collecting no new trades.
+
+### Model experiments (December 11, 2026)
+
+These offline tests used the same gates as the weekly retraining and changed no live model. No variant passed.
+
+| Experiment | Variants | Holdout ROC-AUC (0.5 is chance) |
+| --- | --- | --- |
+| Longer target horizon | 3 (current), 5, 7, 10 and 14 days; all three assets | 0.39 to 0.52 |
+| More price and volume inputs | volume, volatility regime, 20- and 60-day momentum; all three assets, 3-day target | 0.46 to 0.55 |
+| BTC funding rate | funding level and z-score, from Binance's public archive (2021 to November 2026); 3-day target | 0.45 to 0.52 |
+
+The highest score, 0.55 for SPY with all price and volume inputs, came from only two simulated trades with a slightly negative mean result. The tests cover these inputs on daily bars only, not every possible strategy.
 
 ### What comes next
 
-1. Let the paper trial run and compare live fills, stop-outs and returns with the backtest.
-2. Review the results after two to four weeks, then monthly.
-3. Only if the paper results hold up, decide whether to add an exchange-side resting stop (Alpaca supports stop-limit orders for crypto, with gap and cancel-ordering risks) before any small live test.
+1. Keep the buy gates as they are; do not loosen them to force trades.
+2. Let weekly retraining and monitoring keep running on paper.
+3. By January 31, 2027, decide whether to continue if no model has passed.
 
 ## Original Kaggle Backtest
 
