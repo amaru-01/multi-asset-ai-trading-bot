@@ -83,7 +83,7 @@ jobs:
         run: python run_execution.py
 
       - name: Send Email Notification
-        if: always() && steps.guard.outputs.skip != 'true'
+        if: failure() && steps.guard.outputs.skip != 'true'
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
