@@ -5,6 +5,8 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
+import requests
+from alpaca.common.exceptions import APIError
 from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderSide, QueryOrderStatus
 from alpaca.trading.requests import GetOrdersRequest
@@ -17,6 +19,13 @@ logger = logging.getLogger("multi_asset_trading_bot")
 
 CANCEL_TIMEOUT_SECONDS = 10
 CANCEL_POLL_INTERVAL_SECONDS = 0.5
+
+# Alpaca now and then answers 5xx for a few seconds (e.g. 503 "service temporary
+# unavailable"). Reads are safe to repeat, so retry them briefly before giving up.
+# Order submissions are never retried here: a retry could place a duplicate order.
+READ_RETRY_ATTEMPTS = 3
+READ_RETRY_WAIT_SECONDS = 5
+TRANSIENT_STATUS_CODES = {500, 502, 503, 504}
 
 
 def create_trading_client() -> TradingClient:
@@ -61,6 +70,32 @@ def cancel_open_orders(trading_client: TradingClient, symbol: str) -> bool:
     raise TimeoutError(f"Timed out cancelling orders for {symbol}: {remaining}")
 
 
+def _is_transient(error: Exception) -> bool:
+    if isinstance(error, APIError):
+        return error.status_code in TRANSIENT_STATUS_CODES
+    return isinstance(error, (requests.ConnectionError, requests.Timeout))
+
+
+def get_all_positions(trading_client: TradingClient) -> list:
+    """List open positions, retrying briefly if Alpaca is temporarily unavailable."""
+    for attempt in range(1, READ_RETRY_ATTEMPTS + 1):
+        try:
+            return trading_client.get_all_positions()
+        except Exception as error:
+            if attempt == READ_RETRY_ATTEMPTS or not _is_transient(error):
+                raise
+            wait = READ_RETRY_WAIT_SECONDS * attempt
+            logger.warning(
+                "Alpaca positions request failed (%s); retry %d/%d in %ds",
+                getattr(error, "status_code", None) or type(error).__name__,
+                attempt,
+                READ_RETRY_ATTEMPTS - 1,
+                wait,
+            )
+            time.sleep(wait)
+    return []  # not reached
+
+
 def get_open_position(trading_client: TradingClient, symbol: str):
     """Find an open position, tolerating Alpaca's crypto symbol formats.
 
@@ -71,7 +106,7 @@ def get_open_position(trading_client: TradingClient, symbol: str):
     return next(
         (
             position
-            for position in trading_client.get_all_positions()
+            for position in get_all_positions(trading_client)
             if _norm_symbol(position.symbol) == target
         ),
         None,
@@ -98,7 +133,7 @@ def get_position_value(trading_client: TradingClient, symbol: str) -> float:
     target = _norm_symbol(symbol)
     return sum(
         abs(float(position.market_value or 0))
-        for position in trading_client.get_all_positions()
+        for position in get_all_positions(trading_client)
         if _norm_symbol(position.symbol) == target
     )
 
