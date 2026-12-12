@@ -64,5 +64,22 @@ class PositionReadRetryTests(unittest.TestCase):
         self.assertEqual(broker.get_position_value(client, "BTC/USD"), 100.0)
 
 
+class RequestTimeoutTests(unittest.TestCase):
+    def test_client_session_gets_default_timeout(self):
+        env = {broker.ALPACA_API_KEY_ENV: "k", broker.ALPACA_SECRET_KEY_ENV: "s"}
+        with mock.patch.dict("os.environ", env):
+            client = broker.create_trading_client()
+        adapter = client._session.get_adapter("https://paper-api.alpaca.markets/v2/positions")
+        self.assertIsInstance(adapter, broker._TimeoutAdapter)
+
+    def test_adapter_fills_in_timeout_only_when_missing(self):
+        adapter = broker._TimeoutAdapter()
+        with mock.patch.object(broker.HTTPAdapter, "send") as send:
+            adapter.send(mock.Mock())
+            self.assertEqual(send.call_args.kwargs["timeout"], broker.REQUEST_TIMEOUT_SECONDS)
+            adapter.send(mock.Mock(), timeout=3)
+            self.assertEqual(send.call_args.kwargs["timeout"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()
