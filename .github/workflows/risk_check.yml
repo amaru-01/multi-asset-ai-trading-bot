@@ -45,8 +45,9 @@ jobs:
         run: python run_execution.py --risk-only
 
       # A failing risk check means stops are not being enforced, so say so loudly.
+      # cancelled() covers a run stopped by the job timeout, which also means no check.
       - name: Alert on failure
-        if: failure()
+        if: failure() || cancelled()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

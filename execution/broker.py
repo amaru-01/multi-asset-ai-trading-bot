@@ -6,6 +6,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import requests
+from requests.adapters import HTTPAdapter
 from alpaca.common.exceptions import APIError
 from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderSide, QueryOrderStatus
@@ -27,6 +28,19 @@ READ_RETRY_ATTEMPTS = 3
 READ_RETRY_WAIT_SECONDS = 5
 TRANSIENT_STATUS_CODES = {500, 502, 503, 504}
 
+# alpaca-py sends requests with no timeout, so when Alpaca is unreachable each call
+# waits for the operating system (over 2 minutes) and the job hits its own timeout
+# before the bot can report anything. Give every Alpaca call a limit instead:
+# seconds to connect, seconds to wait for the answer.
+REQUEST_TIMEOUT_SECONDS = (10, 30)
+
+
+class _TimeoutAdapter(HTTPAdapter):
+    """Apply REQUEST_TIMEOUT_SECONDS to any request sent without its own timeout."""
+
+    def send(self, request, timeout=None, **kwargs):
+        return super().send(request, timeout=timeout or REQUEST_TIMEOUT_SECONDS, **kwargs)
+
 
 def create_trading_client() -> TradingClient:
     """Create an Alpaca client (paper by default) using environment credentials."""
@@ -36,7 +50,12 @@ def create_trading_client() -> TradingClient:
         raise ValueError(
             f"{ALPACA_API_KEY_ENV} and {ALPACA_SECRET_KEY_ENV} must be set"
         )
-    return TradingClient(api_key, secret_key, paper=is_paper_mode())
+    client = TradingClient(api_key, secret_key, paper=is_paper_mode())
+    # alpaca-py exposes no timeout option, so set one on its HTTP session.
+    session = getattr(client, "_session", None)
+    if session is not None:
+        session.mount("https://", _TimeoutAdapter())
+    return client
 
 
 def _norm_symbol(symbol: str) -> str:
