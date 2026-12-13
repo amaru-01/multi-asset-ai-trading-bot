@@ -25,7 +25,10 @@ def size_position(
     reference_price: float,
     current_atr: float,
 ) -> float | None:
-    """Dollar value to buy, or None when the per-asset exposure cap leaves no room."""
+    """Dollar value to buy, or None when the per-asset exposure cap leaves no room.
+
+    `model` is None for the trend rule, which is sized at full confidence.
+    """
     # Independent exposure cap: never let one asset exceed its equity fraction,
     # even if the duplicate-position check above is ever bypassed.
     existing_value = get_position_value(trading_client, asset["alpaca_symbol"])
@@ -48,7 +51,7 @@ def size_position(
         and result["raw_prediction"] < 0.01
         else 1.0
     )
-    if model.model_type == "Legacy Classifier":
+    if model is not None and model.model_type == "Legacy Classifier":
         confidence_scale = 0.5 if result["raw_prediction"] <= 0.62 else 1.0
 
     risk_sized_value = equity * RISK_FACTOR / normalized_atr

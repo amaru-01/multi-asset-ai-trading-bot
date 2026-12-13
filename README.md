@@ -274,6 +274,17 @@ The flag never stops the bot from managing a position it already holds: stop-los
 
 **Optional trend filter (off by default).** Set the `TREND_FILTER_DAYS` variable (locally, or as a repository variable on GitHub Actions) to a moving-average length such as `50` and the bot will not open a new crypto position while the latest completed daily close is at or below that average. It only affects new entries: stop-losses, HOLD cleanups and exits are untouched. It fails closed, so if it is on and prices cannot be loaded the buy is skipped. A rough check on the saved BTC backtest curves (`python -m research.trend_filter`) showed a 50-day filter improving Sharpe and cutting max drawdown, but the gain was uneven by year and it did not help ETH, so treat it as an experiment, not a proven edge.
 
+**Trend strategy for crypto (off by default, paper only).** Set the `TREND_STRATEGY_ASSETS` variable (locally, or as a repository variable on GitHub Actions) to a comma-separated list such as `BTC-USD,ETH-USD` and the bot trades those assets with a plain trend rule instead of their model, on completed daily closes:
+
+| Step | Rule |
+| --- | --- |
+| Entry | No position, and the latest close is above its 50-day average |
+| Stop | The existing 1.5 ATR stop-loss, also checked by `--risk-only` |
+| Exit | The latest close is at or below the 50-day average |
+| Re-entry | Not within 24 hours of any sell |
+
+`TREND_STRATEGY_DAYS` changes the 50. It is for crypto only (SPY in the list is ignored with a warning) and runs only on paper: with `ALPACA_PAPER=false` every asset falls back to its model. For a listed asset this variable is its buy switch, so `BUY_ASSETS`, the config `buying_enabled` flag and `Model/model_status.json` (which judge the ML model) do not apply to it; every other asset keeps them. `TRADING_HALTED` and the daily-loss breaker still stop its entries, and sizing is the usual ATR budget capped at 25% of equity. If prices cannot be loaded the rule neither buys nor sells, and the run fails so the failure email goes out. Replay the rule on history with `python -m research.trend_replay BTC-USD ETH-USD --start 2019-01-01`; it calls the same decision function as the bot. Results are historical and not a prediction.
+
 ## Frequent Stop-Loss Check
 
 Alpaca has no bracket orders for crypto, so the crypto stop-loss is enforced by the bot, and the full trading run only happens every couple of hours. `python run_execution.py --risk-only` is a lightweight mode for running much more often: it only checks open crypto positions against their ATR stop and closes any that fell through it. It loads no model, creates no signals and never opens a position. With no open position it fetches no market data. It does not need the live-mode confirmation, so a misconfigured setup can never leave a position unchecked.

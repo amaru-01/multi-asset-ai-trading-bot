@@ -80,6 +80,11 @@ jobs:
           # Optional: no new crypto buys while price is below this many days' average (e.g. 50).
           # Empty (variable not set) leaves the filter off.
           TREND_FILTER_DAYS: ${{ vars.TREND_FILTER_DAYS }}
+          # Optional trend strategy (paper only, crypto only): the listed assets, e.g.
+          # "BTC-USD,ETH-USD", are traded by the 50-day trend rule instead of their model.
+          # Empty (variable not set) leaves it off. TREND_STRATEGY_DAYS changes the 50.
+          TREND_STRATEGY_ASSETS: ${{ vars.TREND_STRATEGY_ASSETS }}
+          TREND_STRATEGY_DAYS: ${{ vars.TREND_STRATEGY_DAYS }}
         run: python run_execution.py
 
       - name: Send Email Notification

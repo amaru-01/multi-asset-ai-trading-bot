@@ -72,6 +72,13 @@ from execution.gates import (  # noqa: F401  (re-exported)
 from execution.orders import round_price  # noqa: F401  (re-exported)
 from execution.sizing import MAX_POSITION_EQUITY_FRACTION, RISK_FACTOR  # noqa: F401
 from execution.trading import MIN_HOLD_HOURS, execute_asset  # noqa: F401
+from execution.trend_strategy import (  # noqa: F401  (re-exported)
+    TREND_ASSETS_ENV,
+    TREND_COOLDOWN_HOURS,
+    execute_trend_asset,
+    trend_strategy_enabled,
+    warn_trend_strategy_config,
+)
 from models import load_trading_model
 from notifications.telegram import send_telegram_message
 
@@ -133,9 +140,13 @@ def _prepare_entry_controls(account, assets: list[dict]) -> str | None:
     except (TypeError, ValueError):
         last_equity = None
     warn_unknown_buy_assets()
+    warn_trend_strategy_config(assets)
     logger.info(
-        "Buying enabled for: %s",
-        [a["ticker"] for a in assets if buy_enabled(a)] or "none",
+        "Model buying enabled for: %s",
+        [
+            a["ticker"] for a in assets
+            if buy_enabled(a) and not trend_strategy_enabled(a)
+        ] or "none",
     )
     halt_reason = entries_halt_reason(float(account.equity), last_equity)
     if halt_reason:
@@ -147,6 +158,30 @@ def _prepare_entry_controls(account, assets: list[dict]) -> str | None:
     return halt_reason
 
 
+def _process_trend_asset(
+    asset: dict,
+    trading_client,
+    capital_cap: float | None,
+    halt_reason: str | None,
+) -> bool:
+    """Trade one asset with the trend rule (no model). Returns True if it failed."""
+    try:
+        current_account = trading_client.get_account()
+        sizing_equity, sizing_buying_power = apply_capital_cap(
+            trading_client,
+            capital_cap,
+            float(current_account.equity),
+            float(current_account.buying_power),
+        )
+        execute_trend_asset(
+            asset, trading_client, sizing_equity, sizing_buying_power, halt_reason
+        )
+    except Exception:
+        logger.exception("Trend execution failed ticker=%s", asset["ticker"])
+        return True
+    return False
+
+
 def _process_assets(
     assets: list[dict],
     trading_client,
@@ -156,6 +191,10 @@ def _process_assets(
     """Evaluate each asset in turn. Returns True if any asset failed."""
     had_asset_failure = False
     for asset in assets:
+        if trend_strategy_enabled(asset):
+            if _process_trend_asset(asset, trading_client, capital_cap, halt_reason):
+                had_asset_failure = True
+            continue
         model_path = Path(asset["model_path"])
         if not model_path.is_absolute():
             model_path = MODEL_DIR / model_path
