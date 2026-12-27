@@ -78,6 +78,11 @@ logging.basicConfig(
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+def retrain_enabled(asset: dict) -> bool:
+    """Whether the weekly retrain trains this asset (config ``"retrain"``, default True)."""
+    return bool(asset.get("retrain", True))
+
+
 def _download_histories(
     errors: list[str],
     retained_assets: list[str],
@@ -128,6 +133,9 @@ def _status_for_rejected(
 def main() -> int:
     """Retrain every asset, score incumbents of rejected candidates, record status.
 
+    Assets with ``"retrain": False`` in config.py are skipped: no training, no new
+    model file and no new status entry, so their last recorded status is kept.
+
     Exit code is 1 only for real errors (downloads, training, saving, status file),
     not when a candidate is rejected and the existing model is kept.
     """
@@ -136,13 +144,20 @@ def main() -> int:
     retained_assets: list[str] = []
     results: list[dict] = []
     statuses: dict = {}
+    skipped_assets: list[str] = []
     previous_assets = read_previous_assets()
 
     histories = _download_histories(errors, retained_assets, results)
 
+    # SPY's history is downloaded even when SPY itself is not retrained: the other
+    # assets' models use SPY_ROC_5 as a feature.
     spy_close = histories.get("SPY", {}).get("Close")
     for asset in ASSETS:
         ticker = asset["ticker"]
+        if not retrain_enabled(asset):
+            skipped_assets.append(ticker)
+            logger.info("Retrain skipped ticker=%s (retrain is off in config.py)", ticker)
+            continue
         history = histories.get(ticker)
         if history is None:
             continue
@@ -190,6 +205,7 @@ def main() -> int:
 
     logger.info("Updated model artifacts=%s", updated_assets or "none")
     logger.info("Retained model artifacts=%s", retained_assets or "none")
+    logger.info("Skipped (not retrained) assets=%s", skipped_assets or "none")
     send_retraining_report(results, updated_assets, statuses)
     return 1 if errors else 0
 

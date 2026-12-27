@@ -24,6 +24,15 @@ def send_retraining_report(
     for asset in ASSETS:
         ticker = asset["ticker"]
         label = escape(ticker, quote=False)
+        if not asset.get("retrain", True):
+            table_lines.append(
+                f"{label:<7} {'--':>5} {'--':>3} {'--':>3} {'--':>5} OFF"
+            )
+            detail_lines.append(
+                f"{label}: not retrained (turned off in config.py); "
+                "its model and buying status are unchanged."
+            )
+            continue
         result = latest_by_ticker.get(ticker)
         status = statuses.get(ticker)
         if status is None:
@@ -74,7 +83,8 @@ def send_retraining_report(
         "<b>MODEL RETRAINING REPORT</b>\n"
         "<pre>" + "\n".join(table_lines) + "</pre>\n"
         "<i>WF = walk-forward folds with AUC&gt;0.5, Trd = back-test trades, "
-        "Net% = mean net per trade, 🟢 buying allowed / 🔴 blocked</i>"
+        "Net% = mean net per trade, 🟢 buying allowed / 🔴 blocked, "
+        "OFF = not retrained</i>"
     )
     if detail_lines:
         message += "\n" + "\n".join(detail_lines)
