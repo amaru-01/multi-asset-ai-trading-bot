@@ -73,6 +73,9 @@ def sim(trades, mean_net, passes=None, win_rate=0.5):
 HISTORY = make_history()
 SPY = make_history(seed=2)["Close"]
 FRAME = make_frame(HISTORY, SPY)
+# The generic report and main() tests treat every asset as retrained. config.py turns
+# SPY's retrain off; that switch has its own tests in SkipRetrainTests below.
+ALL_RETRAINED = [dict(asset, retrain=True) for asset in config.ASSETS]
 COLUMNS = config.ASSETS[1]["feature_columns"]
 
 
@@ -615,6 +618,7 @@ class DownloadHistoryTests(unittest.TestCase):
 class ReportTests(unittest.TestCase):
     def setUp(self):
         self.send = patch_name(self, "send_telegram_message", modules=RETRAIN_MODULES)
+        patch_value(self, "ASSETS", ALL_RETRAINED, modules=RETRAIN_MODULES)
 
     def result(self, ticker, **kw):
         base = {
@@ -689,6 +693,7 @@ class MainTests(unittest.TestCase):
         self.write = patch_name(self, "write_model_status", modules=mods, return_value=True)
         self.previous = patch_name(self, "read_previous_assets", modules=mods, return_value={})
         self.report = patch_name(self, "send_retraining_report", modules=mods)
+        patch_value(self, "ASSETS", ALL_RETRAINED, modules=mods)
         self.metrics = {
             "ticker": "X", "gate_path": "A", "roc_auc": 0.6, "decision_threshold": 0.01,
             "_holdout_index": FRAME.index[-50:],
@@ -814,6 +819,88 @@ class MainTests(unittest.TestCase):
         self.accepted()
         retrain.main()
         self.assertIsNone(self.validate.call_args.args[2])
+
+
+class SkipRetrainTests(unittest.TestCase):
+    """config.py turns SPY's weekly retrain off; BTC and ETH still retrain."""
+
+    def setUp(self):
+        mods = RETRAIN_MODULES
+        self.download = patch_name(self, "download_history", modules=mods, side_effect=lambda t: HISTORY)
+        self.validate = patch_name(self, "train_and_validate", modules=mods)
+        self.incumbent = patch_name(
+            self, "evaluate_incumbent", modules=mods,
+            return_value={"evaluated": False, "reason": "no model file"},
+        )
+        self.challenger = patch_name(
+            self, "evaluate_classifier_challenger", modules=mods, return_value={"evaluated": False}
+        )
+        self.write = patch_name(self, "write_model_status", modules=mods, return_value=True)
+        self.previous = patch_name(self, "read_previous_assets", modules=mods, return_value={})
+        self.report = patch_name(self, "send_retraining_report", modules=mods)
+        self.model = mock.Mock()
+        self.validate.side_effect = lambda asset, history, spy: (
+            self.model,
+            {"ticker": asset["ticker"], "gate_path": "A", "roc_auc": 0.6,
+             "decision_threshold": 0.01, "_holdout_index": FRAME.index[-50:]},
+        )
+
+    def test_config_turns_off_spy_only(self):
+        flags = {a["ticker"]: retrain.retrain_enabled(a) for a in config.ASSETS}
+        self.assertEqual(flags, {"SPY": False, "BTC-USD": True, "ETH-USD": True})
+
+    def test_retrain_defaults_to_on(self):
+        self.assertTrue(retrain.retrain_enabled({"ticker": "X"}))
+        self.assertFalse(retrain.retrain_enabled({"ticker": "X", "retrain": False}))
+
+    def test_spy_is_not_trained_saved_or_given_a_status(self):
+        self.assertEqual(retrain.main(), 0)
+        trained = [c.args[0]["ticker"] for c in self.validate.call_args_list]
+        self.assertEqual(trained, ["BTC-USD", "ETH-USD"])
+        self.assertEqual(self.model.save_artifact.call_count, 2)
+        saved = [c.args[0] for c in self.model.save_artifact.call_args_list]
+        spy_path = next(a["model_path"] for a in config.ASSETS if a["ticker"] == "SPY")
+        self.assertNotIn(spy_path, saved)
+        # No new SPY entry, so write_model_status keeps SPY's last recorded verdict.
+        self.assertEqual(sorted(self.write.call_args.args[0]), ["BTC-USD", "ETH-USD"])
+        self.assertEqual(sorted(self.report.call_args.args[1]), ["BTC-USD", "ETH-USD"])
+
+    def test_spy_history_is_still_downloaded_for_the_spy_feature(self):
+        retrain.main()
+        downloaded = [c.args[0] for c in self.download.call_args_list]
+        self.assertIn("SPY", downloaded)
+        for call in self.validate.call_args_list:
+            self.assertTrue(call.args[2].equals(HISTORY["Close"]))
+
+    def test_rejected_candidates_score_only_retrained_assets(self):
+        self.validate.side_effect = lambda asset, history, spy: (
+            None,
+            {"ticker": asset["ticker"], "gate_path": "FAIL", "passed": False, "roc_auc": 0.5,
+             "decision_threshold": 0.01, "_holdout_index": FRAME.index[-50:]},
+        )
+        self.assertEqual(retrain.main(), 0)
+        scored = {c.args[0]["ticker"] for c in self.incumbent.call_args_list}
+        self.assertEqual(scored, {"BTC-USD", "ETH-USD"})
+
+
+class SkipRetrainReportTests(unittest.TestCase):
+    def setUp(self):
+        self.send = patch_name(self, "send_telegram_message", modules=RETRAIN_MODULES)
+
+    def test_report_marks_spy_as_not_retrained(self):
+        results = [
+            {"ticker": t, "roc_auc": 0.5312, "wf_positive_folds": 3, "wf_folds": 4,
+             "backtest_trades": 12, "backtest_mean_net": 0.0123, "passed": True, "gate_path": "A"}
+            for t in ("BTC-USD", "ETH-USD")
+        ]
+        status = {"buying": "allowed", "live_model": "3-Day Regressor (retrained)", "reason": "ok"}
+        retrain._send_retraining_report(results, ["BTC-USD", "ETH-USD"], {"BTC-USD": status, "ETH-USD": status})
+        message = self.send.call_args.args[0]
+        self.assertIn("SPY        --  --  --    -- OFF\n", message)
+        self.assertNotIn("SPY        --  --  --    -- ERR", message)
+        self.assertIn("SPY: not retrained (turned off in config.py)", message)
+        self.assertIn("OFF = not retrained", message)
+        self.assertIn("BTC-USD 0.531 3/4  12 +1.23 \U0001F7E2", message)
 
 
 if __name__ == "__main__":

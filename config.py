@@ -40,12 +40,19 @@ RANDOM_STATE = 42
 # bracket exits). Based on the walk-forward backtest and robustness check, only BTC-USD
 # showed any timing edge: SPY almost never trades, and ETH-USD lost to exposure-matched
 # buy-and-hold in 8 of 9 settings. Override at run time with the BUY_ASSETS variable.
+#
+# "retrain" (default True) decides whether the weekly retrain (retrain.py) trains a new
+# model for the asset. SPY is off: its model said BUY on every run and kept failing the
+# gates. SPY's price history is still downloaded, because the BTC and ETH models use
+# SPY_ROC_5 as a feature, and SPY's existing model file and model_status.json entry are
+# left exactly as they are, so trading and stop-loss handling for SPY do not change.
 ASSETS = [
     {
         "ticker": "SPY",
         "symbol": "SPY",
         "type": "stock",
         "buying_enabled": False,
+        "retrain": False,
         "alpaca_symbol": "SPY",
         "model_path": MODEL_DIR / "xgb_trading_model.json",
         "feature_columns": list(STOCK_FEATURE_COLUMNS),

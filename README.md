@@ -28,7 +28,7 @@ A Python research and paper-trading system for SPY, Bitcoin, and Ethereum. It en
 
 | Area | State |
 | --- | --- |
-| Model and retraining | Per-asset XGBoost three-day return models for SPY, BTC-USD and ETH-USD, promoted only when they pass accuracy, walk-forward, net-of-cost and forward-test gates. |
+| Model and retraining | Per-asset XGBoost three-day return models for SPY, BTC-USD and ETH-USD, promoted only when they pass accuracy, walk-forward, net-of-cost and forward-test gates. The weekly retrain currently skips SPY (`"retrain": False` in `config.py`). |
 | Execution | Alpaca paper trading with ATR position sizing, a 25% position cap, cooldowns and a software stop-loss for crypto. |
 | Safety | Live trading needs three deliberate settings; kill switch (`TRADING_HALTED` or `HALT_TRADING`); 3% daily-loss circuit breaker; per-asset buying switch (only BTC-USD may buy); halts block new entries only and never block exits. |
 | Monitoring | A 15-minute stop-loss check (`--risk-only`) and an hourly watchdog that sends a Telegram alert if scheduled runs stop. |
@@ -105,7 +105,7 @@ These figures are transcribed from the supplied output image. In that run, the s
 ## Workflow
 
 1. **Engineer features:** `features/pipeline.py` normalizes daily OHLCV data and calculates the shared regression and legacy feature contracts.
-2. **Retrain:** `python retrain.py` downloads SPY, BTC-USD, and ETH-USD, selects a prediction cutoff using a training-only chronological validation slice, evaluates untouched holdouts, and exports each asset immediately when it passes Path A or Path B.
+2. **Retrain:** `python retrain.py` downloads SPY, BTC-USD, and ETH-USD (SPY's history is needed for the `SPY_ROC_5` feature even though SPY itself is not retrained), selects a prediction cutoff using a training-only chronological validation slice, evaluates untouched holdouts, and exports each asset immediately when it passes Path A or Path B.
 3. **Execute:** `python run_execution.py` evaluates all configured assets in Alpaca paper mode. Use `python run_execution.py --symbol BTC-USD` to run only one asset.
 4. **Notify:** Telegram BUY, cleanup, and retraining reports are sent when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are configured. Notification failures do not interrupt trading or retraining.
 5. **Daily Digest:** `python -m reporting.daily_digest` generates a Monday-Saturday market snapshot with 24h crypto stats, portfolio status, and current model signals. Requires `TELEGRAM_INSIGHTS_BOT_TOKEN` and `TELEGRAM_INSIGHTS_CHAT_ID`.
@@ -268,7 +268,7 @@ A halt is also sent to Telegram. Run the tests with `python -m unittest discover
 
 ## Which Assets May Buy
 
-Each asset in `config.py` has a `buying_enabled` flag that decides whether the bot may **open new positions** in it. Only **BTC-USD** is enabled by default, because the walk-forward backtest and robustness check showed a possible timing edge only for Bitcoin (and a weak, unproven one, see [Where the Project Stands](#where-the-project-stands)): SPY almost never triggers an entry, and ETH-USD lost to a time-in-market-matched buy-and-hold in 8 of 9 settings. The model for every asset is still retrained and reported.
+Each asset in `config.py` has a `buying_enabled` flag that decides whether the bot may **open new positions** in it. Only **BTC-USD** is enabled by default, because the walk-forward backtest and robustness check showed a possible timing edge only for Bitcoin (and a weak, unproven one, see [Where the Project Stands](#where-the-project-stands)): SPY almost never triggers an entry, and ETH-USD lost to a time-in-market-matched buy-and-hold in 8 of 9 settings. The BTC-USD and ETH-USD models are still retrained and reported every week. SPY's retrain is switched off with `"retrain": False` in `config.py`, because its model said BUY on every run and kept failing the gates; its existing model file and `model_status.json` entry are kept as they are, and the retraining report shows it as OFF. Set the flag back to `True` (or remove it) to retrain SPY again.
 
 The flag never stops the bot from managing a position it already holds: stop-losses, HOLD-signal cleanups and SPY bracket exits all still work for disabled assets. To change the set without editing code, set the `BUY_ASSETS` variable (locally, or as a repository variable on GitHub Actions) to a comma-separated list such as `BTC-USD,ETH-USD`. A non-empty `BUY_ASSETS` replaces the config flags; leave it unset to use them. Unknown names are logged as warnings. To stop buying everything, use `TRADING_HALTED` instead.
 
