@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -34,12 +35,24 @@ def env(**values):
     return mock.patch.dict(os.environ, base, clear=True)
 
 
+def dated(values, last_bar=None):
+    """Closes on a daily index whose newest bar is `last_bar` (default: yesterday, UTC)."""
+    last_bar = last_bar or (datetime.now(timezone.utc).date() - timedelta(days=1))
+    index = pd.date_range(end=pd.Timestamp(last_bar), periods=len(values), freq="D")
+    return pd.Series(np.asarray(values, dtype=float), index=index)
+
+
 def rising(n=60):
-    return pd.Series(np.linspace(100, 160, n))
+    return dated(np.linspace(100, 160, n))
 
 
 def falling(n=60):
-    return pd.Series(np.linspace(160, 100, n))
+    return dated(np.linspace(160, 100, n))
+
+
+def near_average(offset, n=50):
+    """49 closes at 100 then one at 100 * (1 + offset): a close `offset` off a ~100 average."""
+    return dated([100.0] * (n - 1) + [100.0 * (1 + offset)])
 
 
 class EnabledTests(unittest.TestCase):
@@ -103,14 +116,113 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(action, ts.EXIT)
         self.assertIn("50-day average", detail)
 
-    def test_close_equal_to_average_is_not_an_uptrend(self):
+    def test_close_equal_to_average_is_inside_the_band(self):
         flat = pd.Series([5.0] * 50)
         self.assertEqual(ts.trend_decision(flat, 50, holding=False)[0], ts.WAIT)
-        self.assertEqual(ts.trend_decision(flat, 50, holding=True)[0], ts.EXIT)
+        self.assertEqual(ts.trend_decision(flat, 50, holding=True)[0], ts.HOLD)
+
+    def test_band_default_is_one_percent_from_config(self):
+        self.assertEqual(config.TREND_BAND_PCT, 0.01)
 
     def test_short_history_raises_instead_of_trading(self):
         with self.assertRaises(ValueError):
             ts.trend_decision(rising(10), 50, holding=True)
+
+
+class BandTests(unittest.TestCase):
+    """Buy at >= +1% over the average, sell at <= -1% under it, hold in between."""
+
+    # The last close is part of the average, so its distance from the average is a bit
+    # smaller than `offset`; ratio() gives the real distance.
+    def ratio(self, closes):
+        return closes.iloc[-1] / closes.tail(50).mean() - 1
+
+    def test_buy_just_inside_band_waits(self):
+        closes = near_average(0.0100)  # ~ +0.98% over its own mean
+        self.assertLess(self.ratio(closes), 0.01)
+        self.assertEqual(ts.trend_decision(closes, 50, holding=False)[0], ts.WAIT)
+
+    def test_buy_clearly_outside_band_buys(self):
+        closes = near_average(0.0200)
+        self.assertGreater(self.ratio(closes), 0.01)
+        self.assertEqual(ts.trend_decision(closes, 50, holding=False)[0], ts.BUY)
+
+    def test_the_eth_case_of_015_percent_over_does_not_buy(self):
+        closes = near_average(0.0015 * 50 / 49)  # ~ +0.15% over the mean
+        self.assertAlmostEqual(self.ratio(closes), 0.0015, places=4)
+        self.assertEqual(ts.trend_decision(closes, 50, holding=False)[0], ts.WAIT)
+
+    def test_entry_edge_is_inclusive(self):
+        # Average 100, last close 125: exactly 25% over (exact in floating point).
+        closes = dated([75.0, 125.0])
+        self.assertEqual(ts.trend_decision(closes, 2, holding=False, band=0.25)[0], ts.BUY)
+
+    def test_held_position_inside_band_is_kept(self):
+        for offset in (0.0015, 0.0, -0.005):
+            closes = near_average(offset)
+            self.assertEqual(ts.trend_decision(closes, 50, holding=True)[0], ts.HOLD, offset)
+
+    def test_held_position_exits_only_below_band(self):
+        closes = near_average(-0.0300)
+        self.assertLess(self.ratio(closes), -0.01)
+        self.assertEqual(ts.trend_decision(closes, 50, holding=True)[0], ts.EXIT)
+        closes = near_average(-0.0100)  # ~ -0.98% under its mean: still inside
+        self.assertGreater(self.ratio(closes), -0.01)
+        self.assertEqual(ts.trend_decision(closes, 50, holding=True)[0], ts.HOLD)
+
+    def test_exit_edge_is_inclusive(self):
+        closes = dated([125.0, 75.0])
+        self.assertEqual(ts.trend_decision(closes, 2, holding=True, band=0.25)[0], ts.EXIT)
+
+    def test_zero_band_is_the_old_rule(self):
+        self.assertEqual(ts.trend_decision(near_average(0.0005), 50, False, band=0.0)[0], ts.BUY)
+        self.assertEqual(ts.trend_decision(near_average(-0.0005), 50, True, band=0.0)[0], ts.EXIT)
+        flat = dated([5.0] * 50)
+        self.assertEqual(ts.trend_decision(flat, 50, False, band=0.0)[0], ts.WAIT)
+        self.assertEqual(ts.trend_decision(flat, 50, True, band=0.0)[0], ts.EXIT)
+
+    def test_detail_reports_the_band(self):
+        self.assertIn("band 1.00%", ts.trend_decision(rising(), 50, holding=False)[1])
+
+
+class FreshnessTests(unittest.TestCase):
+    NOW = datetime(2027, 1, 1, 9, 0, tzinfo=timezone.utc)  # the 9 AM run on Jan 1
+
+    def fresh(self, last_bar, now=None):
+        return ts.latest_bar_is_current(dated([1.0] * 5, last_bar), now or self.NOW)[0]
+
+    def test_yesterdays_bar_is_current(self):
+        self.assertTrue(self.fresh(datetime(2026, 12, 31).date()))
+
+    def test_two_day_old_bar_is_stale(self):
+        # Jan 1, 9 AM UTC, Yahoo has Dec 30 but not Dec 31 yet: the bug that bought ETH.
+        self.assertFalse(self.fresh(datetime(2026, 12, 30).date()))
+
+    def test_stale_reason_names_the_missing_day(self):
+        _, detail = ts.latest_bar_is_current(dated([1.0] * 5, datetime(2026, 12, 30).date()), self.NOW)
+        self.assertIn("2026-12-30", detail)
+        self.assertIn("2026-12-31", detail)
+
+    def test_bar_turns_current_once_yahoo_posts_it(self):
+        self.assertFalse(self.fresh(datetime(2026, 12, 30).date(), self.NOW))
+        self.assertTrue(self.fresh(datetime(2026, 12, 31).date(), self.NOW))
+
+    def test_midnight_utc_rollover(self):
+        late = datetime(2026, 12, 31, 23, 59, tzinfo=timezone.utc)
+        self.assertTrue(self.fresh(datetime(2026, 12, 30).date(), late))
+        just_after = datetime(2027, 1, 1, 0, 1, tzinfo=timezone.utc)
+        self.assertFalse(self.fresh(datetime(2026, 12, 30).date(), just_after))
+
+    def test_non_utc_now_is_converted(self):
+        eastern = datetime(2026, 12, 31, 20, 0, tzinfo=timezone(timedelta(hours=-5)))  # = Jan 1 01:00 UTC
+        self.assertFalse(self.fresh(datetime(2026, 12, 30).date(), eastern))
+        self.assertTrue(self.fresh(datetime(2026, 12, 31).date(), eastern))
+
+    def test_undated_series_fails_closed(self):
+        self.assertFalse(ts.latest_bar_is_current(pd.Series([1.0, 2.0, 3.0]), self.NOW)[0])
+
+    def test_empty_series_fails_closed(self):
+        self.assertFalse(ts.latest_bar_is_current(pd.Series([], dtype=float), self.NOW)[0])
 
 
 class ExecuteTrendAssetTests(unittest.TestCase):
@@ -164,6 +276,51 @@ class ExecuteTrendAssetTests(unittest.TestCase):
 
     def run_asset(self, ticker="BTC-USD", halt=None, equity=10000.0, buying_power=10000.0):
         ts.execute_trend_asset(asset(ticker), self.client, equity, buying_power, halt)
+
+    def stale(self, values):
+        return dated(values, datetime.now(timezone.utc).date() - timedelta(days=2))
+
+    def test_stale_data_blocks_a_buy(self):
+        self.m["fetch_closes"].return_value = self.stale(np.linspace(100, 160, 60))
+        self.run_asset()
+        self.client.submit_order.assert_not_called()
+
+    def test_stale_data_blocks_an_exit(self):
+        self.position = mock.Mock()
+        self.m["fetch_closes"].return_value = self.stale(np.linspace(160, 100, 60))
+        self.run_asset()
+        self.m["cancel_open_orders"].assert_not_called()
+        self.m["close_position_if_open"].assert_not_called()
+
+    def test_stale_data_still_runs_the_stop_loss_first(self):
+        self.m["fetch_closes"].return_value = self.stale(np.linspace(100, 160, 60))
+        self.run_asset()
+        self.m["close_if_stop_hit"].assert_called_once()
+
+    def test_stale_data_is_not_a_failed_run(self):
+        self.m["fetch_closes"].return_value = self.stale(np.linspace(100, 160, 60))
+        with self.assertLogs("multi_asset_trading_bot", level="WARNING") as logs:
+            self.run_asset()  # must not raise
+        self.assertIn("not in yet", "\n".join(logs.output))
+
+    def test_position_inside_band_is_not_force_sold(self):
+        # An ETH position opened 0.15% over the average: price is still inside the band.
+        self.position = mock.Mock()
+        self.m["fetch_closes"].return_value = near_average(0.0015)
+        self.run_asset()
+        self.m["close_position_if_open"].assert_not_called()
+        self.client.submit_order.assert_not_called()
+
+    def test_small_uptrend_inside_band_does_not_buy(self):
+        self.m["fetch_closes"].return_value = near_average(0.0015)
+        self.run_asset()
+        self.client.submit_order.assert_not_called()
+
+    def test_held_position_below_band_exits(self):
+        self.position = mock.Mock()
+        self.m["fetch_closes"].return_value = near_average(-0.03)
+        self.run_asset()
+        self.m["close_position_if_open"].assert_called_once()
 
     def test_uptrend_without_position_buys(self):
         self.run_asset()

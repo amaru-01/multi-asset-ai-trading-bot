@@ -278,12 +278,13 @@ The flag never stops the bot from managing a position it already holds: stop-los
 
 | Step | Rule |
 | --- | --- |
-| Entry | No position, and the latest close is above its 50-day average |
+| Entry | No position, and the latest close is 1% or more above its 50-day average |
 | Stop | The existing 1.5 ATR stop-loss, also checked by `--risk-only` |
-| Exit | The latest close is at or below the 50-day average |
+| Exit | The latest close is 1% or more below the 50-day average |
+| In between | No trade: an open position is held, and a flat asset stays flat |
 | Re-entry | Not within 24 hours of any sell |
 
-`TREND_STRATEGY_DAYS` changes the 50. It is for crypto only (SPY in the list is ignored with a warning) and runs only on paper: with `ALPACA_PAPER=false` every asset falls back to its model. For a listed asset this variable is its buy switch, so `BUY_ASSETS`, the config `buying_enabled` flag and `Model/model_status.json` (which judge the ML model) do not apply to it; every other asset keeps them. `TRADING_HALTED` and the daily-loss breaker still stop its entries, and sizing is the usual ATR budget capped at 25% of equity. If prices cannot be loaded the rule neither buys nor sells, and the run fails so the failure email goes out. Replay the rule on history with `python -m research.trend_replay BTC-USD ETH-USD --start 2019-01-01`; it calls the same decision function as the bot. Results are historical and not a prediction.
+`TREND_STRATEGY_DAYS` changes the 50, and `TREND_BAND_PCT` in `config.py` changes the 1% band. The rule only buys or sells when yesterday's closed UTC daily bar is in the Yahoo data. Yahoo can post it 6 to 8 hours after midnight UTC; until then the run logs a warning and skips the trend rule, while the stop-loss still runs. It is for crypto only (SPY in the list is ignored with a warning) and runs only on paper: with `ALPACA_PAPER=false` every asset falls back to its model. For a listed asset this variable is its buy switch, so `BUY_ASSETS`, the config `buying_enabled` flag and `Model/model_status.json` (which judge the ML model) do not apply to it; every other asset keeps them. `TRADING_HALTED` and the daily-loss breaker still stop its entries, and sizing is the usual ATR budget capped at 25% of equity. If prices cannot be loaded the rule neither buys nor sells, and the run fails so the failure email goes out. Replay the rule on history with `python -m research.trend_replay BTC-USD ETH-USD --start 2019-01-01`; it calls the same decision function as the bot. Results are historical and not a prediction.
 
 ## Frequent Stop-Loss Check
 
