@@ -35,6 +35,13 @@ TEST_FRACTION = 0.2
 MIN_TRAINING_ROWS = 250
 RANDOM_STATE = 42
 
+# Trend strategy band (execution/trend_strategy.py). A BUY needs the latest completed
+# daily close at least this far ABOVE its moving average, and an EXIT needs it at least
+# this far BELOW. Inside the band nothing changes: no entry, and an open position is
+# held, so a close that only brushes the average does not flip the bot in and out.
+# 0.01 = 1%. Set 0 to get the old "above/at-or-below the average" rule back.
+TREND_BAND_PCT = 0.01
+
 # "buying_enabled" decides whether the bot may OPEN new positions in an asset. It never
 # stops the bot from managing a position it already holds (stop-loss, HOLD cleanup,
 # bracket exits). Based on the walk-forward backtest and robustness check, only BTC-USD

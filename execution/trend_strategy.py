@@ -4,11 +4,17 @@ Off by default. Set TREND_STRATEGY_ASSETS (locally, or as a repository variable 
 GitHub Actions) to a comma-separated list such as "BTC-USD,ETH-USD". For each listed
 asset the bot then ignores its model and trades this rule on completed daily closes:
 
-- Entry: no position, and the latest close is above its TREND_STRATEGY_DAYS-day
-  average (default 50).
+- Entry: no position, and the latest close is at least TREND_BAND_PCT (config.py,
+  1%) above its TREND_STRATEGY_DAYS-day average (default 50).
 - Stop: the existing 1.5 ATR stop-loss (execution/risk.py), checked on every trading
   run and by the frequent --risk-only check.
-- Exit: the latest close is at or below the average.
+- Exit: the latest close is at least TREND_BAND_PCT below the average. Inside the band
+  an open position is simply held, so a position opened before the band existed is not
+  force-sold just because price sits between the average and the lower edge.
+- Fresh data only: no trend buy or sell unless the newest daily bar is yesterday's
+  (UTC). Yahoo posts each day's crypto close hours after midnight UTC, and until it
+  does the newest bar is two days old. The run then does nothing (the stop-loss still
+  runs) and the next run tries again.
 
 Limits, on purpose:
 - Crypto only. A stock such as SPY in the list is ignored with a warning.
@@ -23,13 +29,14 @@ Limits, on purpose:
 
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 from html import escape
 
 import pandas as pd
 from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderSide
 
-from config import ASSETS
+from config import ASSETS, TREND_BAND_PCT
 from notifications.telegram import send_telegram_message
 
 from .broker import (
@@ -130,22 +137,50 @@ def warn_trend_strategy_config(assets: list[dict]) -> None:
     )
 
 
-def trend_decision(closes: pd.Series, days: int, holding: bool) -> tuple[str, str]:
+def latest_bar_is_current(
+    closes: pd.Series, now: datetime | None = None
+) -> tuple[bool, str]:
+    """Is the newest close yesterday's (UTC) daily bar, i.e. the last one that is closed?
+
+    Fails closed: an index that is not dates cannot be checked, so it counts as stale.
+    """
+    now = now or datetime.now(timezone.utc)
+    expected = (now.astimezone(timezone.utc) - timedelta(days=1)).date()
+    closes = pd.to_numeric(closes, errors="coerce").dropna()
+    if closes.empty or not isinstance(closes.index, pd.DatetimeIndex):
+        return False, "cannot read the date of the newest close"
+    last = closes.index[-1]
+    if last.tzinfo is not None:
+        last = last.tz_convert("UTC").tz_localize(None)
+    newest = last.date()
+    if newest >= expected:
+        return True, f"newest bar {newest}"
+    return False, f"newest bar {newest}, waiting for {expected}"
+
+
+def trend_decision(
+    closes: pd.Series, days: int, holding: bool, band: float | None = None
+) -> tuple[str, str]:
     """BUY, EXIT, HOLD or WAIT from completed daily closes.
 
-    The average includes the latest close. Raises ValueError with too little history,
-    so a data problem never opens or closes a position on its own.
+    The average includes the latest close. BUY needs the close at least `band` above
+    the average, EXIT at least `band` below it (`band` defaults to TREND_BAND_PCT);
+    anything in between holds an open position and waits when flat. Raises ValueError
+    with too little history, so a data problem never opens or closes a position.
     """
+    band = TREND_BAND_PCT if band is None else band
     closes = pd.to_numeric(closes, errors="coerce").dropna()
     if len(closes) < days:
         raise ValueError(f"only {len(closes)} closes, need {days} for the trend average")
     last = float(closes.iloc[-1])
     average = float(closes.tail(days).mean())
-    above = last > average
-    detail = f"close {last:,.2f} vs {days}-day average {average:,.2f}"
+    detail = (
+        f"close {last:,.2f} vs {days}-day average {average:,.2f} "
+        f"({last / average - 1:+.2%}, band {band:.2%})"
+    )
     if holding:
-        return (HOLD if above else EXIT), detail
-    return (BUY if above else WAIT), detail
+        return (EXIT if last <= average * (1 - band) else HOLD), detail
+    return (BUY if last > average and last >= average * (1 + band) else WAIT), detail
 
 
 def _trend_entry_allowed(
@@ -210,7 +245,14 @@ def execute_trend_asset(
 
     days = trend_strategy_days()
     holding = get_open_position(trading_client, asset["alpaca_symbol"]) is not None
-    action, detail = trend_decision(fetch_closes(asset["ticker"]), days, holding)
+    closes = fetch_closes(asset["ticker"])
+    current, freshness = latest_bar_is_current(closes)
+    if not current:
+        logger.warning(
+            "Trend rule skipped, daily bar not in yet ticker=%s %s", asset["ticker"], freshness
+        )
+        return
+    action, detail = trend_decision(closes, days, holding)
     logger.info("Trend signal ticker=%s action=%s %s", asset["ticker"], action, detail)
 
     if action == EXIT:
